@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SoD Analyzer · AWL (Adani Wilmar)</title>
-<meta name="description" content="AWL (Adani Wilmar) Segregation-of-duties access check – SoD Analyzer.">
+<title>SoD Analyzer</title>
+<meta name="description" content="Segregation of duties access check.">
+<meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#00988D">
 <link id="appIcon" rel="icon" type="image/png" href="/awl-logo.png?v=2">
 <link rel="apple-touch-icon" href="/awl-logo.png">
@@ -196,10 +197,12 @@ header.top .wrap{display:flex;align-items:center;gap:28px;padding-top:11px;paddi
 :root[data-theme="dark"] .nav{background:rgba(255,255,255,.06)}
 .nav button{display:inline-flex;align-items:center;gap:8px;border:none;background:none;color:var(--hdr-ink-2);padding:8px 16px;border-radius:9px;cursor:pointer;font-weight:600;font-size:13.5px;transition:.15s}
 .nav button svg{width:16px;height:16px;opacity:.85}
-.nav button:hover:not(:disabled){color:var(--accent-2);background:var(--accent-soft)}
-:root[data-theme="dark"] .nav button:hover:not(:disabled){color:#FFFFFF;background:rgba(255,255,255,.08)}
+.nav button:not(.on):hover:not(:disabled){color:var(--accent-2);background:var(--accent-soft)}
+:root[data-theme="dark"] .nav button:not(.on):hover:not(:disabled){color:#FFFFFF;background:rgba(255,255,255,.08)}
 .nav button.on{background:var(--accent-2);color:#FFFFFF;box-shadow:0 4px 14px -6px rgba(0,96,90,.55)}
-.nav button.on svg{color:#FFFFFF;opacity:1}
+.nav button.on:hover{background:#004D48;color:#FFFFFF}
+:root[data-theme="dark"] .nav button.on:hover{background:var(--accent);color:#041F1D}
+.nav button.on svg,.nav button.on:hover svg{color:currentColor;opacity:1}
 .nav button:disabled{opacity:.4;cursor:not-allowed}
 .iconbtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--hdr-line);background:var(--surface);color:var(--hdr-ink);cursor:pointer;display:grid;place-items:center;transition:.15s}
 .iconbtn:hover{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent-2)}
@@ -360,7 +363,7 @@ select{padding-right:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=
 select:hover,input:hover{border-color:var(--accent-border)}
 select:focus,input:focus{border-color:var(--accent)}
 select:disabled,input:disabled{background-color:var(--disabled-field);color:var(--ink-3);opacity:.85;cursor:not-allowed}
-input[type=search]{padding-left:34px;min-width:240px;background:var(--surface) 11px center/15px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='9' cy='9' r='5.5'/%3E%3Cpath d='m13.5 13.5 3 3'/%3E%3C/svg%3E")}
+input[type=search]{padding:8px 12px 8px 36px;min-width:240px;background:var(--surface) 11px center/15px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23667085' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='9' cy='9' r='5.5'/%3E%3Cpath d='m13.5 13.5 3 3'/%3E%3C/svg%3E")}
 .map{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--line-2);border-radius:var(--r);overflow:hidden}
 .map td{padding:10px 14px;border-bottom:1px solid var(--tbl-line);vertical-align:middle}
 .map tr:last-child td{border-bottom:none}
@@ -563,7 +566,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 }
 
 .u-search{position:relative;max-width:640px;margin-top:12px}
-.u-search input{width:100%;font-size:15px;padding:11px 14px}
+.u-search input{width:100%;font-size:15px;padding:11px 14px 11px 40px;background-position:13px center}
 .u-results{display:none;position:absolute;left:0;right:0;top:100%;z-index:20;margin-top:4px;background:var(--surface);border:1px solid var(--accent-border);border-radius:var(--r-sm);box-shadow:0 12px 32px rgba(41,48,86,.18);max-height:360px;overflow:auto}
 .u-results.on{display:block}
 .u-opt{padding:9px 14px;cursor:pointer;display:flex;flex-direction:column;gap:1px;border-bottom:1px solid var(--line)}
@@ -596,10 +599,13 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 .view-tabs{display:inline-flex;gap:6px;padding:5px;border-radius:14px;background:var(--surface);border:1px solid var(--line-2);box-shadow:var(--sh-1);flex-wrap:wrap}
 .view-tab{display:inline-flex;align-items:center;gap:9px;border:none;background:transparent;padding:9px 16px;border-radius:10px;cursor:pointer;color:var(--ink-2);font-weight:600;font-size:13.5px;transition:.15s;text-align:left}
 .view-tab svg{width:16px;height:16px;flex:none;opacity:.8}
-.view-tab:hover{color:var(--accent-2);background:var(--accent-soft)}
+.view-tab:not(.on):hover{color:var(--accent-2);background:var(--accent-soft)}
+:root[data-theme="dark"] .view-tab:not(.on):hover{color:var(--accent);background:rgba(255,255,255,.07)}
 .view-tab.on{background:var(--accent);color:#FFFFFF;box-shadow:0 6px 16px -8px rgba(0,152,141,.55)}
-.view-tab.on svg{opacity:1}
-:root[data-theme="dark"] .view-tab.on{color:#041F1D}
+.view-tab.on:hover{background:var(--accent-2);color:#FFFFFF}
+.view-tab.on svg,.view-tab.on:hover svg{color:currentColor;opacity:1}
+:root[data-theme="dark"] .view-tab.on,:root[data-theme="dark"] .view-tab.on:hover{color:#041F1D}
+:root[data-theme="dark"] .view-tab.on:hover{background:var(--brand)}
 .rc-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
 @media(max-width:760px){.rc-modes{grid-template-columns:1fr}.view-tabs{width:100%}.view-tab{flex:1;justify-content:center}}
 .rc-mode{border:1px solid var(--line-2);border-radius:var(--r);padding:12px 14px;background:var(--surface-2);cursor:pointer;text-align:left;transition:.15s}
@@ -627,8 +633,9 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 .rc-tcode-wrap{display:flex;flex-wrap:wrap;gap:5px;padding:10px}
 .rc-filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .rc-fbtn{border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:600;color:var(--ink-2);cursor:pointer;transition:.15s}
-.rc-fbtn:hover{border-color:var(--accent-border);color:var(--accent-2)}
+.rc-fbtn:not(.on):hover{border-color:var(--accent-border);color:var(--accent-2);background:var(--accent-soft)}
 .rc-fbtn.on{background:var(--accent-light);border-color:var(--accent-2);color:var(--accent-2)}
+.rc-fbtn.on:hover{background:var(--accent-light);border-color:var(--accent-2);color:var(--accent-2)}
 :root[data-theme="dark"] .rc-fbtn.on{color:var(--accent)}
 .verdict.warn{background:linear-gradient(100deg,var(--warn-soft),var(--surface) 80%);border-color:var(--warn-line)}
 .verdict.warn .vd-icon{background:var(--warn);box-shadow:0 8px 20px -8px rgba(247,144,9,.55)}
@@ -651,8 +658,9 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 .cv-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .cv-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:var(--disabled-bg);border:1px solid var(--line-2)}
 .cv-tab{border:none;background:transparent;padding:5px 12px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink-2);cursor:pointer;transition:.15s}
-.cv-tab:hover{color:var(--ink)}
+.cv-tab:not(.on):hover{color:var(--ink)}
 .cv-tab.on{background:var(--accent-2);color:#FFFFFF;box-shadow:var(--sh-1)}
+.cv-tab.on:hover{background:#004D48;color:#FFFFFF}
 .cv-hint{font-size:12px;color:var(--ink-3)}
 .duty-cell{min-width:170px;max-width:250px}
 .duty-roles{font-weight:600;color:var(--accent-2);display:block;line-height:1.35;overflow-wrap:anywhere}
@@ -668,12 +676,27 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 @media(max-width:600px){.acc-form .field{grid-column:span 12}}
 .btn-danger-txt{color:var(--bad)!important}
 .btn-danger-txt:hover{background:var(--bad-soft)!important;color:var(--bad)!important}
+
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{width:100%;padding-right:40px!important}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:none;background:transparent;color:var(--ink-3);cursor:pointer;display:grid;place-items:center;border-radius:7px;padding:0;transition:.15s}
+.pw-eye:hover{color:var(--accent-2);background:var(--accent-soft)}
+:root[data-theme="dark"] .pw-eye:hover{color:var(--accent);background:rgba(255,255,255,.08)}
+.pw-eye svg{width:17px;height:17px;pointer-events:none}
+.modal-bg{position:fixed;inset:0;background:rgba(41,48,86,.5);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:55;padding:16px}
+.modal-bg.on{display:flex}
+.modal-card{background:var(--surface);border:1px solid var(--accent-border);border-radius:var(--r-lg);padding:22px 24px;width:100%;max-width:420px;box-shadow:var(--sh-3);animation:in .18s ease}
+.modal-card h3{margin:0 0 4px;font:600 17px/1.3 var(--font-d);color:var(--ink-title)}
+.modal-card .field{display:flex;flex-direction:column;gap:5px;margin-top:14px}
+.modal-card label{font-size:12px;font-weight:600;color:var(--ink-2)}
+.modal-card input{border:1px solid var(--input-line);border-radius:9px;background:var(--surface);padding:9px 12px;font-size:14px;color:var(--ink-input);width:100%}
+.modal-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
 </style>
 </head>
 <body>
 <header class="top"><div class="wrap">
   <div class="brand">
-    <img class="brand-logo" id="brandLogo" src="/awl-logo.png" alt="AWL – Adani Wilmar" decoding="async">
+    <img class="brand-logo hidden" id="brandLogo" src="/awl-logo.png" alt="Logo" decoding="async">
     <span class="brand-div hidden" id="brandDiv" aria-hidden="true"></span>
     <div><b>SoD Analyzer</b><span class="brand-sub">Segregation of duties access check</span></div>
   </div>
@@ -703,7 +726,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
         </div>
         <div class="login-fields">
           <div class="field"><label for="loginUser">Username</label><input type="text" id="loginUser" value="" autocomplete="username" placeholder="e.g. viewer1 – viewer4"></div>
-          <div class="field"><label for="loginPass">Password</label><input type="password" id="loginPass" autocomplete="current-password" placeholder="Enter password"></div>
+          <div class="field"><label for="loginPass">Password</label><div class="pw-wrap"><input type="password" id="loginPass" autocomplete="current-password" placeholder="Enter password"><button type="button" class="pw-eye" data-pw-toggle="loginPass" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
         </div>
         <div class="banner warn slim hidden" id="loginErr" style="margin-top:14px;margin-bottom:0"></div>
         <button type="submit" class="btn primary login-submit" id="loginBtn">Sign in →</button>
@@ -776,7 +799,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
         <div class="card-head" style="margin-bottom:10px">
           <div>
             <h2>Access assignment log</h2>
-            <p class="card-sub">Centralized PostgreSQL audit trail of every access grant, mitigated approval, rejection, and revocation across all users and sessions.</p>
+            <p class="card-sub">Centralized audit trail of every access grant, mitigated approval, rejection, and revocation across all users and sessions.</p>
           </div>
           <span class="tag tag-req" id="ledgerCountTag">0 entries</span>
         </div>
@@ -791,15 +814,15 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
     <div class="hero"><div>
       <div class="eyebrow">Admin</div>
       <h1>Admin – data &amp; accounts</h1>
-      <p class="lead">Manage Viewer &amp; Admin logins, upload roles and functions, add users, and monitor the centralized PostgreSQL audit trail.</p>
+      <p class="lead">Manage Viewer &amp; Admin logins, upload roles and functions, add users, and monitor the centralized audit trail.</p>
       <div class="note" id="dataInfo"></div>
     </div></div>
 
     <div class="card admin-intro">
-      <h2>Server-side PostgreSQL control panel</h2>
+      <h2>Admin control panel</h2>
       <div class="ai-grid">
         <div><b>1 · Login accounts</b><span>Create, reset passwords for, or disable Viewer and Admin login accounts. Every action is logged.</span></div>
-        <div><b>2 · Upload roles &amp; functions</b><span>Add new roles or functions via Excel/CSV. Saved to PostgreSQL and synced across all users instantly.</span></div>
+        <div><b>2 · Upload roles &amp; functions</b><span>Add new roles or functions via Excel/CSV. Saved centrally and synced across all users instantly.</span></div>
         <div><b>3 · Add employees</b><span>Add new joiners one by one or via Excel/CSV so they appear immediately in Viewer searches.</span></div>
         <div><b>4 &amp; 5 · Centralized audit logs</b><span>Inspect all Admin changes and every Viewer access grant, approval, rejection, or revocation in real time.</span></div>
       </div>
@@ -810,7 +833,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
       <div class="card-head" style="margin-bottom:6px">
         <div>
           <h2>1. Manage login accounts (Viewers &amp; Admins)</h2>
-          <p class="card-sub">Create new Viewer or Admin credentials, reset passwords, or disable accounts. Disabling an account terminates its active sessions immediately.</p>
+          <p class="card-sub">Create new Viewer or Admin credentials, reset passwords, end active sessions, or disable accounts. Only one active session is allowed per account at a time.</p>
         </div>
         <span class="tag tag-req" id="accCountTag">0 accounts</span>
       </div>
@@ -818,7 +841,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
         <div class="field acc-f-user"><label for="accUsername">Username</label><input type="text" id="accUsername" placeholder="e.g. viewer5 or rajesh.k" autocomplete="off"></div>
         <div class="field acc-f-name"><label for="accDisplay">Display name</label><input type="text" id="accDisplay" placeholder="e.g. Rajesh Kumar"></div>
         <div class="field acc-f-role"><label for="accRole">Role</label><select id="accRole"><option value="viewer" selected>Viewer</option><option value="admin">Admin</option></select></div>
-        <div class="field acc-f-pass"><label for="accPass">Password (8+ chars)</label><input type="password" id="accPass" placeholder="Min 8 characters" autocomplete="new-password"></div>
+        <div class="field acc-f-pass"><label for="accPass">Password (8+ chars)</label><div class="pw-wrap"><input type="password" id="accPass" placeholder="Min 8 characters" autocomplete="new-password"><button type="button" class="pw-eye" data-pw-toggle="accPass" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
         <div class="field acc-f-btn"><button type="submit" class="btn primary small" id="accAddBtn">+ Create account</button></div>
       </form>
       <div id="accList" class="tbl-wrap" style="margin-top:14px"></div>
@@ -829,7 +852,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
       <div class="card-head" style="margin-bottom:6px">
         <div>
           <h2>2. Upload roles &amp; functions</h2>
-          <p class="card-sub">Upload an Excel or CSV file listing roles and the functions they give. Existing vs. new definitions are compared side by side before anything is saved to PostgreSQL.</p>
+          <p class="card-sub">Upload an Excel or CSV file listing roles and the functions they give. Existing vs. new definitions are compared side by side before anything is saved.</p>
         </div>
         <span class="tag tag-req" id="riCountTag">0 imported roles</span>
       </div>
@@ -849,7 +872,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
       <div class="card-head" style="margin-bottom:6px">
         <div>
           <h2>3. Add users (employees)</h2>
-          <p class="card-sub">Add a new joiner one by one or upload a list. Saved to PostgreSQL and searchable immediately by all Viewers.</p>
+          <p class="card-sub">Add a new joiner one by one or upload a list. Saved centrally and searchable immediately by all Viewers.</p>
         </div>
         <span class="tag tag-req" id="usCountTag">0 added users</span>
       </div>
@@ -876,7 +899,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
       <div class="card-head" style="margin-bottom:6px">
         <div>
           <h2>4. Admin activity log</h2>
-          <p class="card-sub">Every login account change, role upload, added employee, custom rule, and settings update stored in PostgreSQL. Open <b>View table</b> to inspect rows or <b>Revert upload</b> to undo a batch.</p>
+          <p class="card-sub">Every login account change, role upload, added employee, custom rule, and settings update is recorded below. Open <b>View table</b> to inspect rows or <b>Revert upload</b> to undo a batch.</p>
         </div>
         <span class="tag tag-req" id="logCountTag">0 entries</span>
       </div>
@@ -888,7 +911,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
       <div class="card-head" style="margin-bottom:6px">
         <div>
           <h2>5. Viewer assignment log</h2>
-          <p class="card-sub">Immutable PostgreSQL audit trail of all access grants, mitigated approvals, rejections, and revocations recorded by all Viewers.</p>
+          <p class="card-sub">Immutable audit trail of all access grants, mitigated approvals, rejections, and revocations recorded by all Viewers.</p>
         </div>
         <span class="tag tag-req" id="adminLedgerTag">0 entries</span>
       </div>
@@ -913,7 +936,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
         <div class="card-head" style="margin-bottom:6px">
           <div>
             <h2>B. Custom risk rules &amp; functions</h2>
-            <p class="card-sub">Upload an Excel/CSV file or add new Intra, Cross-application, or Inter-SAP risks. Saved in PostgreSQL and active across all Viewer sessions immediately.</p>
+            <p class="card-sub">Upload an Excel/CSV file or add new Intra, Cross-application, or Inter-SAP risks. Saved centrally and active across all Viewer sessions immediately.</p>
           </div>
           <span class="tag tag-req" id="crCountTag">0 custom</span>
         </div>
@@ -956,7 +979,7 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 
       <div class="card">
         <h2>C. Scope &amp; counting rules</h2>
-        <p class="card-sub">Changes apply globally to all Viewer sessions in PostgreSQL.</p>
+        <p class="card-sub">Changes apply globally to all Viewer sessions immediately.</p>
         <div class="modes" id="modes" style="margin-top:14px">
           <div class="mode" data-mode="intra"><b>Within applications only</b><small>Conflicts inside one application, or between two applications.</small></div>
           <div class="mode" data-mode="inter"><b>Within applications + SAP</b><small>Also conflicts where one part is in an application and the other part is in SAP.</small></div>
@@ -973,6 +996,22 @@ footer.foot{position:relative;overflow:hidden;color:var(--hdr-ink-2);font-size:1
 
 <footer class="foot hidden"><span id="footYear"></span></footer>
 <div class="overlay" id="overlay"><div class="box"><span class="spin"></span><div><b id="ovText">Working…</b><div class="note" id="ovSub"></div></div></div></div>
+
+<div class="modal-bg" id="pwModal" role="dialog" aria-modal="true" aria-labelledby="pwModalTitle">
+  <form class="modal-card" id="pwModalForm" novalidate>
+    <h3 id="pwModalTitle">Reset password</h3>
+    <p class="card-sub" id="pwModalSub"></p>
+    <div class="field">
+      <label for="pwModalInput">New password (min 8 characters)</label>
+      <div class="pw-wrap"><input type="password" id="pwModalInput" autocomplete="new-password" placeholder="Enter new password"><button type="button" class="pw-eye" data-pw-toggle="pwModalInput" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+    </div>
+    <div class="banner warn slim hidden" id="pwModalErr" style="margin-top:12px;margin-bottom:0"></div>
+    <div class="modal-acts">
+      <button type="button" class="btn small ghost" id="pwModalCancel">Cancel</button>
+      <button type="submit" class="btn primary small" id="pwModalSave">Update password</button>
+    </div>
+  </form>
+</div>
 
 <script src="/app.js"></script>
 </body>

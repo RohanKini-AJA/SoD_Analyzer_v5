@@ -78,6 +78,11 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
   if (!check.ok) {
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
+  // Enforce single active session per account
+  const conc = await auth.checkConcurrentSession(req, acct.id);
+  if (!conc.allowed) {
+    return res.status(409).json({ error: conc.error, code: 'CONCURRENT_LOGIN' });
+  }
   // Transparently upgrade legacy SHA-256 seed hash to scrypt on first successful login
   if (check.needsUpgrade) {
     const upgraded = auth.hashPassword(password);
@@ -94,6 +99,7 @@ app.post('/api/auth/login', asyncRoute(async (req, res) => {
       role: acct.role,
       label: acct.role === 'admin' ? 'Admin' : 'Viewer',
     },
+    idleTimeoutMinutes: auth.IDLE_TIMEOUT_MINUTES,
   });
 }));
 
@@ -103,8 +109,25 @@ app.post('/api/auth/logout', asyncRoute(async (req, res) => {
 }));
 
 app.get('/api/auth/me', (req, res) => {
-  if (!req.user) return res.status(401).json({ user: null });
-  return res.json({ user: req.user });
+  if (!req.user) {
+    return res.status(401).json({
+      user: null,
+      error: req.authMessage || 'Authentication required.',
+      code: req.authCode || 'AUTH_REQUIRED',
+    });
+  }
+  return res.json({ user: req.user, idleTimeoutMinutes: auth.IDLE_TIMEOUT_MINUTES });
+});
+
+app.get('/api/auth/ping', (req, res) => {
+  if (!req.user) {
+    return res.status(401).json({
+      ok: false,
+      error: req.authMessage || 'Your session has expired. Please sign in again.',
+      code: req.authCode || 'AUTH_REQUIRED',
+    });
+  }
+  return res.json({ ok: true, idleTimeoutMinutes: auth.IDLE_TIMEOUT_MINUTES });
 });
 
 // ================================================================ Authenticated Viewer & Check Endpoints
@@ -309,7 +332,19 @@ async function insertAdminLog(client, { batchId, kind, fileName, summary, detail
 app.get('/api/admin/overview', auth.requireAdmin, asyncRoute(async (req, res) => {
   const [rt, accRes, logRes, ledRes] = await Promise.all([
     sod.getRuntime(),
-    db.query(`SELECT id, username, display_name, role, is_active, created_by, created_at, last_login_at FROM app_accounts ORDER BY role ASC, username ASC`),
+    db.query(
+      `SELECT a.id, a.username, a.display_name, a.role, a.is_active, a.created_by, a.created_at, a.last_login_at,
+              EXISTS (
+                SELECT 1 FROM auth_sessions s
+                WHERE s.account_id = a.id
+                  AND s.revoked_reason IS NULL
+                  AND s.expires_at > NOW()
+                  AND s.last_active_at > NOW() - ($1 * INTERVAL '1 minute')
+              ) AS has_active_session
+       FROM app_accounts a
+       ORDER BY a.role ASC, a.username ASC`,
+      [auth.IDLE_TIMEOUT_MINUTES]
+    ),
     db.query(`SELECT * FROM admin_activity_log ORDER BY created_at DESC, id DESC`),
     db.query(`SELECT * FROM assignment_ledger ORDER BY saved_at DESC, id DESC`),
   ]);
@@ -333,6 +368,7 @@ app.get('/api/admin/overview', auth.requireAdmin, asyncRoute(async (req, res) =>
       id: a.id, username: a.username, displayName: a.display_name,
       role: a.role, isActive: a.is_active, createdBy: a.created_by,
       createdAt: a.created_at, lastLoginAt: a.last_login_at,
+      hasActiveSession: !!a.has_active_session,
     })),
     roleOverlayDefs: rt.roleOverlay,
     addedUsers: rt.extraUsers,
@@ -415,7 +451,7 @@ app.patch('/api/admin/accounts/:id/status', auth.requireAdmin, asyncRoute(async 
       `UPDATE app_accounts SET is_active = $1 WHERE id = $2 RETURNING id, username, display_name, role, is_active`,
       [isActive, id]
     );
-    if (!isActive) await auth.revokeAccountSessions(id, client);
+    if (!isActive) await auth.revokeAccountSessions(id, client, 'disabled');
     await insertAdminLog(client, {
       kind: 'account',
       fileName: 'Admin UI',
@@ -442,7 +478,7 @@ app.patch('/api/admin/accounts/:id/password', auth.requireAdmin, asyncRoute(asyn
       [hash, id]
     );
     if (!rows.length) return null;
-    if (id !== req.user.id) await auth.revokeAccountSessions(id, client);
+    if (id !== req.user.id) await auth.revokeAccountSessions(id, client, 'disabled');
     await insertAdminLog(client, {
       kind: 'account',
       fileName: 'Admin UI',
@@ -454,6 +490,30 @@ app.patch('/api/admin/accounts/:id/password', auth.requireAdmin, asyncRoute(asyn
   });
   if (!updated) return res.status(404).json({ error: 'Account not found.' });
   res.json({ ok: true, account: updated });
+}));
+
+
+app.post('/api/admin/accounts/:id/end-session', auth.requireAdmin, asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid account ID.' });
+  if (id === req.user.id) {
+    return res.status(400).json({ error: 'Use Sign out in the top bar to end your own session.' });
+  }
+  const target = await db.withTransaction(async (client) => {
+    const { rows } = await client.query(`SELECT id, username, role FROM app_accounts WHERE id = $1`, [id]);
+    if (!rows.length) return null;
+    await auth.revokeAccountSessions(id, client, 'forced');
+    await insertAdminLog(client, {
+      kind: 'account',
+      fileName: 'Admin UI',
+      summary: `Ended active session for ${rows[0].role} account: ${rows[0].username}`,
+      detail: [`SESSION ENDED: ${rows[0].username} (${rows[0].role})`],
+      by: req.user.username,
+    });
+    return rows[0];
+  });
+  if (!target) return res.status(404).json({ error: 'Account not found.' });
+  res.json({ ok: true, account: target });
 }));
 
 // ---- Admin: Upload Roles & Functions

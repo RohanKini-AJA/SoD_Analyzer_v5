@@ -1,4 +1,4 @@
-/* AWL SoD Analyzer – Client UI (Server-Side Node.js + PostgreSQL Edition).
+/* AWL SoD Analyzer – Client UI.
    All registers, SAP T-code mappings, auth hashes, and SoD evaluations live strictly on the server. */
 (function () {
   'use strict';
@@ -20,6 +20,7 @@
   const state = {
     page: 'login',
     user: null,
+    idleTimeoutMinutes: 15,
     meta: null,
     checkTab: 'user',
     // User check state
@@ -70,9 +71,9 @@
       try { data = await resp.json(); } catch (_) {}
     }
     if (resp.status === 401 && !opts.allow401) {
-      state.user = null;
-      go('login');
-      throw new Error((data && data.error) || 'Your session expired. Please sign in again.');
+      const msg = (data && data.error) || 'Your session expired. Please sign in again.';
+      forceToLogin(msg);
+      throw new Error(msg);
     }
     if (!resp.ok) {
       throw new Error((data && data.error) || `Request failed (${resp.status})`);
@@ -95,9 +96,7 @@
       }
       const resp = await fetch(url, fetchOpts);
       if (resp.status === 401) {
-        state.user = null;
-        go('login');
-        toast('Session expired. Please sign in again.', 'warn');
+        forceToLogin('Your session expired. Please sign in again.');
         return;
       }
       if (!resp.ok) {
@@ -215,40 +214,48 @@
   $$('#nav [data-page]').forEach((b) => (b.onclick = () => go(b.dataset.page)));
   $$('#loginRoleTabs [data-role]').forEach((b) => (b.onclick = () => selectLoginTab(b.dataset.role, true)));
 
-  $('#loginForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const username = lc($('#loginUser').value);
-    const password = $('#loginPass').value;
-    const errEl = $('#loginErr');
-    if (!username || !password) {
-      errEl.textContent = 'Enter both username and password.';
-      errEl.classList.remove('hidden');
-      return;
-    }
-    errEl.classList.add('hidden');
-    $('#loginBtn').disabled = true; $('#loginBtn').textContent = 'Signing in...';
-    try {
-      const res = await api('/api/auth/login', { method: 'POST', body: { username, password }, allow401: true });
-      state.user = res.user;
-      $('#loginPass').value = '';
-      state.meta = null;
-      state.selKey = null;
-      state.profile = null;
-      state.rows = [];
-      state.assessed = null;
-      state.rcRows = [];
-      state.rcAssessed = null;
-      await go(state.user.role === 'admin' ? 'data' : 'check');
-    } catch (err) {
-      errEl.textContent = err.message || 'Invalid username or password.';
-      errEl.classList.remove('hidden');
-    } finally {
-      $('#loginBtn').disabled = false; $('#loginBtn').textContent = 'Sign in \u2192';
-    }
-  };
+  const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>';
 
-  $('#logoutBtn').onclick = async () => {
-    try { await api('/api/auth/logout', { method: 'POST', allow401: true }); } catch (_) {}
+  function resetPasswordField(id) {
+    const inp = document.getElementById(id);
+    const btn = document.querySelector(`[data-pw-toggle="${id}"]`);
+    if (inp) inp.type = 'password';
+    if (btn) {
+      btn.innerHTML = EYE_OPEN_SVG;
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('aria-label', 'Show password');
+      btn.title = 'Show password';
+    }
+  }
+  $$('[data-pw-toggle]').forEach((btn) => {
+    btn.onclick = () => {
+      const inp = document.getElementById(btn.dataset.pwToggle);
+      if (!inp) return;
+      const showing = inp.type === 'text';
+      inp.type = showing ? 'password' : 'text';
+      btn.innerHTML = showing ? EYE_OPEN_SVG : EYE_OFF_SVG;
+      btn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+      btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      btn.title = showing ? 'Show password' : 'Hide password';
+      inp.focus();
+    };
+  });
+
+  // ---- Idle inactivity timeout + live session heartbeat
+  let idleTimer = null;
+  let pingInterval = null;
+  let lastActivityAt = 0;
+
+  function stopSessionWatchers() {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+    clearInterval(pingInterval);
+    pingInterval = null;
+  }
+
+  function clearClientSessionState() {
+    stopSessionWatchers();
     state.user = null;
     state.meta = null;
     state.selKey = null;
@@ -266,8 +273,113 @@
     state.approval = { decision: 'auto', note: '' };
     if ($('#loginUser')) $('#loginUser').value = '';
     if ($('#loginPass')) $('#loginPass').value = '';
-    $('#loginErr').classList.add('hidden');
+    resetPasswordField('loginPass');
+    resetPasswordField('accPass');
+    if ($('#pwModal')) $('#pwModal').classList.remove('on');
+  }
+
+  function forceToLogin(reasonMessage) {
+    const wasLoggedIn = !!state.user;
+    clearClientSessionState();
     go('login');
+    const errEl = $('#loginErr');
+    if (reasonMessage && errEl) {
+      errEl.textContent = reasonMessage;
+      errEl.classList.remove('hidden');
+    } else if (errEl) {
+      errEl.classList.add('hidden');
+    }
+    if (wasLoggedIn && reasonMessage) toast(reasonMessage, 'warn');
+  }
+
+  function scheduleIdleTimer() {
+    clearTimeout(idleTimer);
+    if (!state.user) return;
+    const mins = Math.max(2, Number(state.idleTimeoutMinutes || 15));
+    idleTimer = setTimeout(async () => {
+      if (!state.user) return;
+      try { await api('/api/auth/logout', { method: 'POST', allow401: true }); } catch (_) {}
+      forceToLogin(`You were signed out after ${mins} minutes of inactivity. Please sign in again.`);
+    }, mins * 60 * 1000);
+  }
+
+  function onUserActivity() {
+    if (!state.user) return;
+    const now = Date.now();
+    if (now - lastActivityAt < 10000) return;
+    lastActivityAt = now;
+    scheduleIdleTimer();
+  }
+  ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach((evt) => {
+    window.addEventListener(evt, onUserActivity, { passive: true });
+  });
+
+  function startSessionWatchers() {
+    stopSessionWatchers();
+    lastActivityAt = Date.now();
+    scheduleIdleTimer();
+    pingInterval = setInterval(async () => {
+      if (!state.user) return;
+      try {
+        const resp = await fetch('/api/auth/ping', { method: 'GET', credentials: 'same-origin' });
+        if (resp.status === 401) {
+          let data = null;
+          try { data = await resp.json(); } catch (_) {}
+          forceToLogin((data && data.error) || 'Your session has ended. Please sign in again.');
+        }
+      } catch (_) {}
+    }, 25000);
+  }
+
+  // Release server session immediately on tab close or page reload
+  window.addEventListener('pagehide', () => {
+    if (!state.user) return;
+    try {
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/auth/logout');
+      else fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', keepalive: true });
+    } catch (_) {}
+  });
+
+  $('#loginForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const username = lc($('#loginUser').value);
+    const password = $('#loginPass').value;
+    const errEl = $('#loginErr');
+    if (!username || !password) {
+      errEl.textContent = 'Enter both username and password.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    errEl.classList.add('hidden');
+    $('#loginBtn').disabled = true;
+    $('#loginBtn').textContent = 'Signing in…';
+    try {
+      const res = await api('/api/auth/login', { method: 'POST', body: { username, password }, allow401: true });
+      state.user = res.user;
+      if (res.idleTimeoutMinutes) state.idleTimeoutMinutes = Number(res.idleTimeoutMinutes);
+      $('#loginPass').value = '';
+      resetPasswordField('loginPass');
+      state.meta = null;
+      state.selKey = null;
+      state.profile = null;
+      state.rows = [];
+      state.assessed = null;
+      state.rcRows = [];
+      state.rcAssessed = null;
+      startSessionWatchers();
+      await go(state.user.role === 'admin' ? 'data' : 'check');
+    } catch (err) {
+      errEl.textContent = err.message || 'Invalid username or password.';
+      errEl.classList.remove('hidden');
+    } finally {
+      $('#loginBtn').disabled = false;
+      $('#loginBtn').textContent = 'Sign in →';
+    }
+  };
+
+  $('#logoutBtn').onclick = async () => {
+    try { await api('/api/auth/logout', { method: 'POST', allow401: true }); } catch (_) {}
+    forceToLogin('');
   };
 
   async function loadMeta() {
@@ -514,7 +626,7 @@
     if ($('#chkEyebrow')) $('#chkEyebrow').textContent = isLog ? 'Audit trail' : isRole ? 'Role conflict check' : 'Access check';
     if ($('#chkTitle')) $('#chkTitle').textContent = isLog ? 'Access assignment log' : isRole ? 'Check access & conflicts by role' : 'Assign access to a user';
     if ($('#chkLead')) $('#chkLead').textContent = isLog
-      ? 'Review, search, export, or revoke every access grant, mitigated approval, and rejection stored in PostgreSQL.'
+      ? 'Review, search, export, or revoke every access grant, mitigated approval, and rejection recorded in the system.'
       : isRole
         ? 'Inspect functions inside a single role for inherent conflicts, or combine two or more roles in the same app or across applications (including SAP roles and SAP T-Codes).'
         : 'Find the person, see what they already have, then choose the application and role to add. The check shows only the conflicts this change would create.';
@@ -871,7 +983,7 @@
       if ($('#apvNote')) $('#apvNote').focus();
       return;
     }
-    overlay(true, 'Saving to PostgreSQL', 'Recording access decision in centralized audit trail…');
+    overlay(true, 'Saving access decision', 'Recording decision in centralized audit log…');
     try {
       await api('/api/assignments', {
         method: 'POST',
@@ -890,8 +1002,8 @@
       state.approval = { decision: 'auto', note: '' };
       renderCheck();
       toast(n && d === 'rejected'
-        ? 'Request recorded as rejected in PostgreSQL – no access added.'
-        : `Saved to PostgreSQL: ${plural(adds.length, 'role')} assigned to ${profile.person.name}.`, 'good');
+        ? 'Request recorded as rejected – no access added.'
+        : `Saved: ${plural(adds.length, 'role')} assigned to ${profile.person.name}.`, 'good');
     } catch (err) {
       toast(err.message, 'warn');
     } finally {
@@ -1229,7 +1341,7 @@
     }
   }
 
-  // ============================================================ PAGE 1C – Assignment Log (PostgreSQL)
+  // ============================================================ PAGE 1C – Assignment Log
   function ledgerDecisionMeta(d) {
     if (d === 'no-conflict') return { label: 'Approved (No Conflict)', cls: 'good', group: 'granted' };
     if (d === 'approved') return { label: 'Approved (With Conflict)', cls: 'good', group: 'approved' };
@@ -1267,12 +1379,12 @@
     if (!e || e.decision === 'rejected' || e.revokedAt) return;
     const itemsTxt = (e.items || []).map((x) => `${x.app} › ${x.role}`).join(', ');
     const reason = window.prompt(
-      `Revoke this access grant?\n\nUser: ${e.name}\nAccess: ${itemsTxt}\n\nThis removes the role(s) from the user's active access while keeping the full grant and revocation record permanently in PostgreSQL.\n\nReason for revoking (required):`,
+      `Revoke this access grant?\n\nUser: ${e.name}\nAccess: ${itemsTxt}\n\nThis removes the role(s) from the user's active access while keeping the full grant and revocation record permanently in the audit log.\n\nReason for revoking (required):`,
       ''
     );
     if (reason === null) return;
     if (!reason.trim()) { toast('Enter a reason to revoke access.', 'warn'); return; }
-    overlay(true, 'Revoking access', 'Updating PostgreSQL audit trail…');
+    overlay(true, 'Revoking access', 'Updating centralized audit log…');
     try {
       await api(`/api/assignments/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: { reason: reason.trim() } });
       if (state.selKey && e.key === state.selKey) {
@@ -1281,7 +1393,7 @@
       }
       if (state.page === 'data') await loadAdminOverview();
       else await loadAndRenderLedger();
-      toast(`Access revoked for ${e.name}. Full audit trail retained in PostgreSQL.`, 'good');
+      toast(`Access revoked for ${e.name}. Full audit history retained.`, 'good');
     } catch (err) {
       toast(err.message, 'warn');
     } finally {
@@ -1347,7 +1459,7 @@
     tblBox.onclick = (e) => { const btn = e.target.closest('[data-led-rm]'); if (btn) revokeLedgerEntry(btn.dataset.ledRm); };
   }
 
-  // ============================================================ PAGE 2 – Admin (PostgreSQL)
+  // ============================================================ PAGE 2 – Admin
   function wireDrop(zone, input, handler) {
     if (!zone || !input) return;
     input.onchange = () => { handler([...input.files]); input.value = ''; };
@@ -1357,7 +1469,7 @@
   }
 
   async function loadAdminOverview() {
-    overlay(true, 'Loading Admin data', 'Fetching accounts, roles, rules, and PostgreSQL audit logs…');
+    overlay(true, 'Loading Admin data', 'Fetching accounts, roles, rules, and audit logs…');
     try {
       state.admin = await api('/api/admin/overview');
       state.meta = state.admin.meta;
@@ -1374,7 +1486,7 @@
   function renderAdmin() {
     if (!state.admin) return;
     const d = state.admin;
-    $('#dataInfo').textContent = `Server data packed on ${new Date(d.builtAt).toLocaleString()} · ${fmt(d.meta.peopleCount)} people · ${fmt(d.meta.totalRules)} active rules · DB version #${d.meta.version}.`;
+    $('#dataInfo').textContent = `Data packed on ${new Date(d.builtAt).toLocaleString()} · ${fmt(d.meta.peopleCount)} people · ${fmt(d.meta.totalRules)} active rules.`;
     renderAccounts();
     renderRoleImport();
     renderAddedUsers();
@@ -1386,32 +1498,87 @@
   }
 
   // ---- 1. Manage Login Accounts
+  let pwModalTarget = null;
+  function openPwModal(id, username) {
+    pwModalTarget = { id, username };
+    $('#pwModalTitle').textContent = `Reset password · ${username}`;
+    $('#pwModalSub').textContent = 'Setting a new password will sign out any active session for this account.';
+    $('#pwModalInput').value = '';
+    resetPasswordField('pwModalInput');
+    $('#pwModalErr').classList.add('hidden');
+    $('#pwModal').classList.add('on');
+    $('#pwModalInput').focus();
+  }
+  function closePwModal() {
+    pwModalTarget = null;
+    $('#pwModalInput').value = '';
+    resetPasswordField('pwModalInput');
+    $('#pwModalErr').classList.add('hidden');
+    $('#pwModal').classList.remove('on');
+  }
+  if ($('#pwModalCancel')) $('#pwModalCancel').onclick = closePwModal;
+  if ($('#pwModal')) {
+    $('#pwModal').onclick = (e) => { if (e.target === $('#pwModal')) closePwModal(); };
+  }
+  if ($('#pwModalForm')) {
+    $('#pwModalForm').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!pwModalTarget) return;
+      const pw = $('#pwModalInput').value;
+      const errEl = $('#pwModalErr');
+      if (pw.length < 8) {
+        errEl.textContent = 'Password must be at least 8 characters.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      $('#pwModalSave').disabled = true;
+      try {
+        const { id, username } = pwModalTarget;
+        await api(`/api/admin/accounts/${id}/password`, { method: 'PATCH', body: { password: pw } });
+        closePwModal();
+        toast(`Password updated for ${username}.`, 'good');
+        await loadAdminOverview();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      } finally {
+        $('#pwModalSave').disabled = false;
+      }
+    };
+  }
+
   function renderAccounts() {
     const accs = (state.admin && state.admin.accounts) || [];
     $('#accCountTag').textContent = plural(accs.length, 'account');
-    $('#accList').innerHTML = `<table class="t"><thead><tr><th>Username</th><th>Display Name</th><th>Role</th><th>Status</th><th>Created</th><th>Last Login</th><th></th></tr></thead><tbody>${accs.map((a) => {
+    $('#accList').innerHTML = `<table class="t"><thead><tr><th>Username</th><th>Display Name</th><th>Role</th><th>Status</th><th>Session</th><th>Created</th><th>Last Login</th><th></th></tr></thead><tbody>${accs.map((a) => {
       const isSelf = state.user && a.id === state.user.id;
+      const sessPill = a.hasActiveSession
+        ? `<span class="pill info">${isSelf ? 'Current' : 'Signed in'}</span>`
+        : '<span class="muted small">Offline</span>';
       return `<tr>
         <td class="mono"><b>${esc(a.username)}</b>${isSelf ? ' <span class="tag tag-custom">You</span>' : ''}</td>
         <td>${esc(a.displayName || '—')}</td>
         <td><span class="tag ${a.role === 'admin' ? 'tag-req' : ''}">${esc(a.role === 'admin' ? 'Admin' : 'Viewer')}</span></td>
         <td><span class="pill ${a.isActive ? 'good' : 'bad'}">${a.isActive ? 'Active' : 'Disabled'}</span></td>
+        <td>${sessPill}</td>
         <td class="small muted">${esc(new Date(a.createdAt).toLocaleDateString())} · ${esc(a.createdBy)}</td>
         <td class="small muted">${a.lastLoginAt ? esc(new Date(a.lastLoginAt).toLocaleString()) : 'Never'}</td>
         <td class="nowrap">
           <button type="button" class="btn small ghost" data-acc-pw="${a.id}" data-acc-u="${esc(a.username)}">Reset password</button>
+          ${!isSelf && a.hasActiveSession ? `<button type="button" class="btn small ghost" data-acc-end="${a.id}" data-acc-u="${esc(a.username)}">End session</button>` : ''}
           ${isSelf ? '' : `<button type="button" class="btn small ghost ${a.isActive ? 'btn-danger-txt' : ''}" data-acc-tog="${a.id}" data-acc-next="${a.isActive ? '0' : '1'}" data-acc-u="${esc(a.username)}">${a.isActive ? 'Disable' : 'Enable'}</button>`}
         </td>
       </tr>`;
     }).join('')}</tbody></table>`;
 
-    $$('#accList [data-acc-pw]').forEach((b) => (b.onclick = async () => {
-      const pw = window.prompt(`Enter a new password (min 8 characters) for "${b.dataset.accU}":`, '');
-      if (pw === null) return;
-      if (pw.length < 8) { toast('Password must be at least 8 characters.', 'warn'); return; }
+    $$('#accList [data-acc-pw]').forEach((b) => (b.onclick = () => openPwModal(b.dataset.accPw, b.dataset.accU)));
+
+    $$('#accList [data-acc-end]').forEach((b) => (b.onclick = async () => {
+      if (!window.confirm(`End the active session for "${b.dataset.accU}"?\n\nThey will be signed out immediately.`)) return;
       try {
-        await api(`/api/admin/accounts/${b.dataset.accPw}/password`, { method: 'PATCH', body: { password: pw } });
-        toast(`Password updated for ${b.dataset.accU}.`, 'good');
+        await api(`/api/admin/accounts/${b.dataset.accEnd}/end-session`, { method: 'POST' });
+        toast(`Active session ended for ${b.dataset.accU}.`, 'good');
         await loadAdminOverview();
       } catch (err) { toast(err.message, 'warn'); }
     }));
@@ -1437,6 +1604,7 @@
     try {
       await api('/api/admin/accounts', { method: 'POST', body: { username, displayName, role, password } });
       $('#accUsername').value = ''; $('#accDisplay').value = ''; $('#accPass').value = '';
+      resetPasswordField('accPass');
       toast(`Created ${role} account "${username}".`, 'good');
       await loadAdminOverview();
     } catch (err) { toast(err.message, 'warn'); }
@@ -1491,7 +1659,7 @@
         if (!pick.length) { toast('Tick at least one rule to add.', 'warn'); return; }
         try {
           await api('/api/admin/roles/suggestions/apply', { method: 'POST', body: { rules: pick } });
-          toast(`Added ${plural(pick.length, 'suggested rule')} to PostgreSQL.`, 'good');
+          toast(`Added ${plural(pick.length, 'suggested rule')}.`, 'good');
           await loadAdminOverview();
         } catch (err) { toast(err.message, 'warn'); }
       };
@@ -1533,11 +1701,11 @@
     $$('#riPreview [data-riact]').forEach((s) => (s.onchange = () => { d.entries[+s.dataset.riact].action = s.value; }));
     $('#riCancel').onclick = () => { state.riPending = null; renderRoleImport(); };
     $('#riApply').onclick = async () => {
-      overlay(true, 'Saving import to PostgreSQL', 'Updating roles, rules, and rebuilding server model…');
+      overlay(true, 'Saving import', 'Updating roles, rules, and refreshing analysis model…');
       try {
         await api('/api/admin/roles/apply', { method: 'POST', body: { entries: d.entries, rules: p.rules, file: p.file } });
         state.riPending = null;
-        toast('Roles and rules imported to PostgreSQL – active for all Viewers now.', 'good');
+        toast('Roles and rules imported – active for all Viewers now.', 'good');
         await loadAdminOverview();
       } catch (err) {
         toast(err.message, 'warn');
@@ -1614,15 +1782,15 @@
       renderActivityLog();
     }));
     $$('#logList [data-logrm]').forEach((b) => (b.onclick = async () => {
-      if (!window.confirm('Revert this upload batch in PostgreSQL?')) return;
+      if (!window.confirm('Revert this upload batch?')) return;
       try {
         await api(`/api/admin/activity/${b.dataset.logrm}/revert`, { method: 'POST' });
-        toast('Upload reverted in PostgreSQL.', 'good');
+        toast('Upload reverted.', 'good');
         await loadAdminOverview();
       } catch (err) { toast(err.message, 'warn'); }
     }));
     const bindRowRm = (attr, kind) => $$(`#logList [${attr}]`).forEach((b) => (b.onclick = async () => {
-      if (!window.confirm('Remove this row from PostgreSQL?')) return;
+      if (!window.confirm('Remove this row?')) return;
       try {
         await api(`/api/admin/activity/row/${kind}/${b.getAttribute(attr)}`, { method: 'DELETE' });
         toast('Row removed.', 'good');
@@ -1764,7 +1932,7 @@
   wireDrop($('#dropRoleImport'), $('#fileRoleImport'), handleRoleUpload);
   $('#riTemplate').onclick = () => downloadExcel('/api/admin/templates/roles');
   $('#riClear').onclick = async () => {
-    if (!window.confirm('Clear all imported roles and imported register rules from PostgreSQL?')) return;
+    if (!window.confirm('Clear all imported roles and imported register rules?')) return;
     try { await api('/api/admin/roles', { method: 'DELETE' }); state.riPending = null; toast('Imported roles cleared.', 'good'); await loadAdminOverview(); }
     catch (err) { toast(err.message, 'warn'); }
   };
@@ -1773,7 +1941,7 @@
     if (!files.length) return;
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
-    overlay(true, 'Uploading users', 'Saving employees to PostgreSQL…');
+    overlay(true, 'Uploading users', 'Saving employee records…');
     try {
       const res = await api('/api/admin/users/upload', { method: 'POST', body: fd });
       toast(`${plural(res.added, 'user row')} added${res.skipped ? ` (${res.skipped} already there)` : ''}.`, 'good');
@@ -1784,7 +1952,7 @@
   $('#usApp').onchange = syncUsRoles;
   $('#usTemplate').onclick = () => downloadExcel('/api/admin/templates/users');
   $('#usClear').onclick = async () => {
-    if (!window.confirm('Remove all Admin-added employees from PostgreSQL?')) return;
+    if (!window.confirm('Remove all Admin-added employees?')) return;
     try { await api('/api/admin/users', { method: 'DELETE' }); toast('Added users cleared.', 'good'); await loadAdminOverview(); }
     catch (err) { toast(err.message, 'warn'); }
   };
@@ -1796,7 +1964,7 @@
         body: { userId: g('usId'), name: g('usName'), email: g('usEmail'), designation: g('usDes'), department: g('usDept'), app: $('#usApp').value, role: $('#usRole').value },
       });
       ['usId', 'usName', 'usEmail', 'usDes', 'usDept'].forEach((id) => ($('#' + id).value = ''));
-      toast('Employee added to PostgreSQL – searchable immediately on Viewer page.', 'good');
+      toast('Employee added – searchable immediately on Viewer page.', 'good');
       await loadAdminOverview();
     } catch (err) { toast(err.message, 'warn'); }
   };
@@ -1805,7 +1973,7 @@
     if (!files.length) return;
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
-    overlay(true, 'Uploading custom risks', 'Parsing and saving to PostgreSQL…');
+    overlay(true, 'Uploading custom risks', 'Parsing and saving custom risk rules…');
     try {
       const res = await api('/api/admin/custom-risks/upload', { method: 'POST', body: fd });
       state.crUploadWarns = res.warnings || [];
@@ -1819,7 +1987,7 @@
   $('#dlRiskTemplate').onclick = () => downloadExcel('/api/admin/templates/custom-risks');
   $('#expCustomRisks').onclick = () => downloadExcel('/api/admin/templates/custom-risks-export');
   $('#clrCustomRisks').onclick = async () => {
-    if (!window.confirm('Clear all custom risks and custom functions from PostgreSQL?')) return;
+    if (!window.confirm('Clear all custom risks and custom functions?')) return;
     try { await api('/api/admin/custom-risks', { method: 'DELETE' }); state.crUploadWarns = []; toast('Custom risks cleared.', 'good'); await loadAdminOverview(); }
     catch (err) { toast(err.message, 'warn'); }
   };
@@ -1839,7 +2007,7 @@
         toast(`Risk ${res.riskId} saved. Function ${res.firstMissing} was not found – add it below.`, 'warn');
         openAddMissingFunction(res.firstMissing);
       } else {
-        toast(`Custom risk ${res.riskId} saved to PostgreSQL.`, 'good');
+        toast(`Custom risk ${res.riskId} saved.`, 'good');
       }
     } catch (err) { toast(err.message, 'warn'); }
   };
@@ -1850,7 +2018,7 @@
         body: { id: $('#cfId').value, app: $('#cfApp').value, name: $('#cfName').value, givenTo: $('#cfRoles').value, module: $('#cfMod').value },
       });
       ['cfId', 'cfName', 'cfRoles', 'cfMod'].forEach((id) => ($('#' + id).value = ''));
-      toast('Custom function saved to PostgreSQL.', 'good');
+      toast('Custom function saved.', 'good');
       await loadAdminOverview();
     } catch (err) { toast(err.message, 'warn'); }
   };
@@ -1869,29 +2037,21 @@
     renderRules();
   };
   $('#saveRulesBtn').onclick = async () => {
-    overlay(true, 'Saving settings', 'Updating PostgreSQL and rebuilding SoD model…');
+    overlay(true, 'Saving settings', 'Updating configuration and refreshing SoD model…');
     try {
       await api('/api/admin/settings', { method: 'PUT', body: Object.assign({ mode: state.draftMode }, state.draftSettings) });
-      toast('Settings saved to PostgreSQL.', 'good');
+      toast('Settings saved.', 'good');
       await loadAdminOverview();
     } catch (err) { toast(err.message, 'warn'); }
     finally { overlay(false); }
   };
 
   // ============================================================ Start-Up
+  // Always require fresh credentials on page load / reload and terminate any prior browser session
   (async function start() {
     const initRole = routeRoleFromUrl();
-    try {
-      const me = await api('/api/auth/me', { allow401: true });
-      if (me && me.user) {
-        state.user = me.user;
-        const target = initRole === 'admin' && state.user.role === 'admin'
-          ? 'data'
-          : (state.user.role === 'admin' ? 'data' : 'check');
-        await go(target);
-        return;
-      }
-    } catch (_) {}
+    try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {}
+    clearClientSessionState();
     if (initRole) selectLoginTab(initRole, false);
     go('login');
   })();
