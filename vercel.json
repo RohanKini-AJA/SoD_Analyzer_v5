@@ -1,33 +1,14 @@
-{
+﻿{
   "version": 2,
   "trailingSlash": false,
   "functions": {
     "server.js": {
-      "includeFiles": "server/**,public/**",
-      "maxDuration": 30,
-      "memory": 1024
+      "includeFiles": "server/**",
+      "maxDuration": 30
     }
   },
   "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": "/server.js"
-    },
-    {
-      "source": "/healthz",
-      "destination": "/server.js"
-    },
-    {
-      "source": "/viewer",
-      "destination": "/server.js"
-    },
-    {
-      "source": "/admin",
-      "destination": "/server.js"
-    },
-    {
-      "source": "/",
-      "destination": "/server.js"
-    }
+    { "source": "/viewer", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" }
   ]
 }
