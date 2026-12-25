@@ -176,6 +176,8 @@
     const isAdmin = loggedIn && state.user.role === 'admin';
     $('#nav').classList.toggle('hidden', !loggedIn);
     $('#userBar').classList.toggle('hidden', !loggedIn);
+    if ($('#brandLogo')) $('#brandLogo').classList.toggle('hidden', !loggedIn);
+    if ($('#brandDiv')) $('#brandDiv').classList.toggle('hidden', !loggedIn);
     if (loggedIn) {
       $('#userBadge').textContent = `${state.user.label} · ${state.user.username}`;
       $('#userBadge').title = state.user.displayName || state.user.username;
