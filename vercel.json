@@ -1,4 +1,4 @@
-﻿{
+{
   "version": 2,
   "trailingSlash": false,
   "functions": {
@@ -8,7 +8,13 @@
     }
   },
   "rewrites": [
-    { "source": "/viewer", "destination": "/index.html" },
-    { "source": "/admin", "destination": "/index.html" }
+    {
+      "source": "/viewer",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    }
   ]
 }
