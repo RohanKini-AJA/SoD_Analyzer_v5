@@ -224,7 +224,7 @@
       return;
     }
     errEl.classList.add('hidden');
-    $('#loginBtn').disabled = true;
+    $('#loginBtn').disabled = true; $('#loginBtn').textContent = 'Signing in...';
     try {
       const res = await api('/api/auth/login', { method: 'POST', body: { username, password }, allow401: true });
       state.user = res.user;
@@ -241,7 +241,7 @@
       errEl.textContent = err.message || 'Invalid username or password.';
       errEl.classList.remove('hidden');
     } finally {
-      $('#loginBtn').disabled = false;
+      $('#loginBtn').disabled = false; $('#loginBtn').textContent = 'Sign in \u2192';
     }
   };
 
